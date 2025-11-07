@@ -4,7 +4,7 @@
     <content url="file://$MODULE_DIR$/../firstPython">
       <excludeFolder url="file://$MODULE_DIR$/../firstPython/.venv" />
     </content>
-    <orderEntry type="jdk" jdkName="Python 3.11" jdkType="Python SDK" />
+    <orderEntry type="jdk" jdkName="Python 3.11 virtualenv at C:\Users\SWIT\PycharmProjects\Car_Crawling\.venv" jdkType="Python SDK" />
     <orderEntry type="sourceFolder" forTests="false" />
   </component>
 </module>
