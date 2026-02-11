@@ -22,3 +22,7 @@ webdriver-mananger==4.0.2
 websocket-client==1.8.0
 wsproto==1.2.0
 googletrans==4.0.0-rc1
+torch==2.10.0
+transformers torch sentencepiece==
+webdriver-manager==
+argostranslate==
