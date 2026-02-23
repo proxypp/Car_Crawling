@@ -7,7 +7,7 @@ from selenium.common import ElementClickInterceptedException
 from selenium.webdriver.common.by import By
 from selenium.webdriver.support.ui import WebDriverWait
 import time, random
-from urllib.parse import quote_plus
+from urllib.parse import quote_plus, urlparse, quote
 import csv
 import pymysql
 import undetected_chromedriver as uc
@@ -91,45 +91,107 @@ def setup_argos_translate():
         log_msg(f"번역 설정 중 오류 발생: {e}")
         IS_TRANSLATE_READY = False
 
+### 이미지 경로 로컬 변경
+DOMAIN_MAP = {
+    'img.kbchachacha.com': 'korea2',
+}
+
+BASE_URL = "https://link-tracker.pages-in.workers.dev"
+
+def convert_to_short_url(original_url):
+    try:
+        parsed = urlparse(original_url)
+        keyword = DOMAIN_MAP.get(parsed.hostname)
+        if not keyword:
+            return original_url
+
+        suffix = parsed.path.lstrip('/')
+        query  = parsed.query
+
+        # query 안에 포함된 도메인도 keyword로 치환
+        for domain, kw in DOMAIN_MAP.items():
+            query = query.replace(domain, kw)
+
+        short = f"{BASE_URL}/go/{keyword}"
+        if suffix:
+            short += f"?path={quote(suffix, safe='')}"
+        if query:
+            short += f"{'&' if suffix else '?'}query={quote(query, safe='')}"
+
+        return short
+    except:
+        return original_url
+
+### 영문 번역
+def load_custom_dict_from_db(conn):
+    """DB의 TB_BASE_CODE에서 카테고리별 번역 데이터를 가져와 CUSTOM_DICT를 업데이트합니다."""
+    global CUSTOM_DICT
+    check_db_connection(conn)
+    cur = None
+    try:
+        cur = conn.cursor(pymysql.cursors.DictCursor)
+        # 알려주신 쿼리 적용
+        sql = "SELECT SUB_CODE, CODE_NAME, REF_STR1 as ENG_CODE FROM tb_base_code WHERE MAIN_CODE IN ('CAR_OPT', 'COLOR', 'CITY', 'FUEL_TYPE', 'MAKE', 'MODEL', 'TRANSMISSION', 'VEHICLE_TYPE') AND SUB_CODE <> 'MAIN' AND IFNULL(SUB_CODE, '') <> '' AND IFNULL(REF_STR1, '') <> ''"
+        cur.execute(sql)
+        rows = cur.fetchall()
+
+        added_count = 0
+        for row in rows:
+            # 한글 명칭(CODE_NAME)을 키로, 영문 명칭(ENG_CODE)을 값으로 설정
+            ko_term = row['SUB_CODE'].strip() if row['SUB_CODE'] else ""
+            en_term = row['ENG_CODE'].strip() if row['ENG_CODE'] else ""
+
+            if ko_term and en_term:
+                CUSTOM_DICT[ko_term] = en_term
+                added_count += 1
+
+        log_msg(f"DB 사전 동기화 완료: {added_count}개의 항목이 로드되었습니다.")
+
+    except Exception as e:
+        log_msg(f"DB 사전 로드 중 오류 발생: {e}")
+    finally:
+        if cur:
+            cur.close()
+
 # 사용자 정의 번역 사전 (이 단어들은 번역기보다 우선 적용됨)
 CUSTOM_DICT = {
-    "전동접이식 사이드 미러": "Power folding side mirrors",
-    "방향지시등 일체형 사이드 미러": "Side mirrors with integrated turn signals",
-    "풀오토에어컨": "Full auto air conditioning",
-    "가죽시트": "Leather seat",
-    "내비게이션": "Navigation",
-    "순정": "Genuine",
-    "비순정": "Aftermarket",
-    "헤드램프" : "Head ramp",
-    "후진각도조절" : "",
-    "세이프티 윈도우": "Safety Window",
-    "전동시트": "Power seats",
-    "운전석": "Driver",
-    "동승석": "Passenger",
-    "스마트키": "Smart Key",
-    "썬루프": "Sunroof",
-    "파노라마": "Panorama",
-    "후방카메라": "Rear camera",
-    "레인센서와이퍼" : "Rain sensor wiper",
-    "가솔린" : "Gasoline",
-    "디젤" : "Diesel",
-    "수소" : "Hydro",
-    "수동" : "manual",
-    "오토" : "Auto",
-    "전기" : "Electornic",
-    "하이브리드(가솔린)" : "HEV",
-    "경차" : "small car",
-    "대형차" : "large car",
-    "대형" : "large car",
-    "소형차" : "compact car",
-    "소형" : "compact car",
-    "스포츠카" : "Sports car",
-    "승합차" : "van",
-    "승합" : "van",
-    "준중형차" : "Subcompact car",
-    "준중형" : "Subcompact car",
-    "중형차" : "midsize car",
-    "화물차" : "truck",
+    # "전동접이식 사이드 미러": "Power folding side mirrors",
+    # "방향지시등 일체형 사이드 미러": "Side mirrors with integrated turn signals",
+    # "풀오토에어컨": "Full auto air conditioning",
+    # "가죽시트": "Leather seat",
+    # "내비게이션": "Navigation",
+    # "순정": "Genuine",
+    # "비순정": "Non-genuine",
+    # "헤드램프" : "Head ramp",
+    # "후진각도조절" : "Rear angle adjustment",
+    # "세이프티 윈도우": "Safety Window",
+    # "전동시트": "Power seats",
+    # "운전석": "Driver",
+    # "동승석": "Passenger",
+    # "스마트키": "Smart Key",
+    # "썬루프": "Sunroof",
+    # "파노라마": "Panorama",
+    # "후방카메라": "Rear camera",
+    # "레인센서와이퍼" : "Rain sensor wiper",
+    # "가솔린" : "Gasoline",
+    # "디젤" : "Diesel",
+    # "수소" : "Hydro",
+    # "수동" : "manual",
+    # "오토" : "Auto",
+    # "전기" : "Electornic",
+    # "하이브리드(가솔린)" : "HEV",
+    # "경차" : "small car",
+    # "대형차" : "large car",
+    # "대형" : "large car",
+    # "소형차" : "compact car",
+    # "소형" : "compact car",
+    # "스포츠카" : "Sports car",
+    # "승합차" : "van",
+    # "승합" : "van",
+    # "준중형차" : "Subcompact car",
+    # "준중형" : "Subcompact car",
+    # "중형차" : "midsize car",
+    # "화물차" : "truck",
 }
 
 # [추가] 실제 번역 수행 함수
@@ -165,14 +227,23 @@ def do_translate(text):
 def dbconncet():
     try:
         # conn = pymysql.connect(
-        #     host='192.168.10.120',
+        #     host='****',
         #     user='root',
-        #     password='!@#$swit5678',
+        #     password='****',
         #     port=3348,
         #     db='hub_one',
         #     charset='utf8',
         #     autocommit=True
         # )
+        conn = pymysql.connect(
+            host='****',
+            user='root',
+            password='****',
+            port=3348,
+            db='hub_one',
+            charset='utf8',
+            autocommit=True  # 자동 커밋 설정
+        )
         return conn
     except Exception as e:
         log_msg(f"DB 연결 실패: {e}")
@@ -309,7 +380,7 @@ def insert_info_data(conn, car_info, chk_cols, rate):
                             # 만원 당 엔화 계산 시에도 소수점 적용
                             krw_amount = C_Price
                             krw_amount = int(krw_amount)
-                            jpy_amount = round(float((krw_amount / rate) + 20), 2)
+                            jpy_amount = int(round(float((krw_amount / rate) + 20), 2) * 10000) # ####만원 -> 엔 단위로 변경
                             print(str(jpy_amount) + "엔 변환")
                             PRICE_JPY = jpy_amount
                         except:
@@ -462,7 +533,7 @@ def excel_insert_data(conns, car_info, car_opt, car_img, chk_col, rate):
                         # 만원 당 엔화 계산 시에도 소수점 적용
                         krw_amount = C_Price
                         krw_amount = int(krw_amount)
-                        jpy_amount = round(float((krw_amount / rate) + 20), 2)
+                        jpy_amount = int(round(float((krw_amount / rate) + 20), 2) * 10000) # ####만원 -> 엔 단위로 변경
                         Price = jpy_amount
                     except:
                         print("환율 정보를 가져오지 못했습니다.")
@@ -532,7 +603,10 @@ def excel_insert_data(conns, car_info, car_opt, car_img, chk_col, rate):
                         #arr.append(row[16])
                         # Color = translator.translate(row[16], src='ko', dest='en')
                         # arr.append(Color.text)
-                        Color = do_translate(row[16])
+
+                        Color = row[16]
+                        Color = Color.split('(')[0].strip()
+                        Color = do_translate(Color)
                         arr.append(Color)
 
                         # Steering
@@ -970,6 +1044,7 @@ def scrape_kb_selenium(keyword, max_pages=1, items_per_page=40, start_page=1, ru
                                 imgs = driver.find_elements(By.CSS_SELECTOR, "#bx-pager > .page01 > a > img")
                                 for img in imgs[:20]:
                                     src = img.get_attribute("src")
+                                    src = convert_to_short_url(src)
                                     arr_car_img.append(src)
                                     print(src)
                             except:
@@ -1125,10 +1200,14 @@ if __name__ == "__main__":
     cleanup_temp_folders()
     setup_argos_translate()
 
+    # checkpoint = load_checkpoint()
+    # start_run = checkpoint["run_count"] if checkpoint else 1
+    # start_page = checkpoint["current_page"] if checkpoint else 1
+    # total_pages_cached = checkpoint["total_pages"] if checkpoint else None
     checkpoint = load_checkpoint()
     start_run = checkpoint["run_count"] if checkpoint else 1
-    start_page = checkpoint["current_page"] if checkpoint else 1
-    total_pages_cached = checkpoint["total_pages"] if checkpoint else None
+    start_page = 1  # ← 항상 1페이지부터 시작 (체크포인트 무시)
+    total_pages_cached = None  # ← 총 페이지도 새로 계산
 
     for run_count in range(start_run, MAX_RUNS + 1):
         print(f"\n{'='*60}")
@@ -1147,6 +1226,9 @@ if __name__ == "__main__":
                 continue
 
             print("DB 연결 성공")
+
+            # 영어 사전 등록
+            load_custom_dict_from_db(conn)
 
             scrape_kb_selenium(
                 "",
@@ -1196,3 +1278,4 @@ if __name__ == "__main__":
     print(f"\n{'='*60}")
     print(f"전체 작업 완료! (총 {MAX_RUNS}회 실행)")
     print(f"{'='*60}\n")
+    input("아무 키나 눌러 종료...")

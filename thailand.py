@@ -4,7 +4,7 @@ from selenium.common import ElementClickInterceptedException
 from selenium.webdriver.common.by import By
 from selenium.webdriver.support.ui import WebDriverWait
 import time, random
-from urllib.parse import quote_plus
+from urllib.parse import urlparse, quote
 import csv
 import pymysql
 import undetected_chromedriver as uc
@@ -31,18 +31,58 @@ def log_msg(msg):
     timestamp = datetime.datetime.now().strftime('%Y-%m-%d %H:%M:%S')
     print(f"[{timestamp}] {msg}")
 
+### 이미지 경로 로컬 변경
+DOMAIN_MAP = {
+    'img.sbtjapan.com':    'thailand',
+}
+
+BASE_URL = "https://link-tracker.pages-in.workers.dev"
+
+def convert_to_short_url(original_url):
+    try:
+        parsed = urlparse(original_url)
+        keyword = DOMAIN_MAP.get(parsed.hostname)
+        if not keyword:
+            return original_url
+
+        suffix = parsed.path.lstrip('/')
+        query  = parsed.query
+
+        # query 안에 포함된 도메인도 keyword로 치환
+        for domain, kw in DOMAIN_MAP.items():
+            query = query.replace(domain, kw)
+
+        short = f"{BASE_URL}/go/{keyword}"
+        if suffix:
+            short += f"?path={quote(suffix, safe='')}"
+        if query:
+            short += f"{'&' if suffix else '?'}query={quote(query, safe='')}"
+
+        return short
+    except:
+        return original_url
+
 ######################## SBT THAILAND 크롤링
 # DB CONNECT 함수
 def dbconncet():
     # conn = pymysql.connect(
-    #     host='192.168.10.120',
+    #     host='****',
     #     user='root',
-    #     password='!@#$swit5678',
+    #     password='****',
     #     port=3348,
     #     db='hub_one',
     #     charset='utf8',
     #     autocommit=True  # 자동 커밋 설정
     # )
+    conn = pymysql.connect(
+        host='****',
+        user='root',
+        password='****',
+        port=3348,
+        db='hub_one',
+        charset='utf8',
+        autocommit=True  # 자동 커밋 설정
+    )
     return conn
 
 def cleanup_temp_folders():
@@ -145,7 +185,7 @@ def insert_info_data(conn, car_info, chk_cols, rate):
             elif chk_cols[ind][1] in 'X':
                 try:
                     PRICE = ""
-                    if row[4] != "":
+                    if row[4] != "" or row[4] != "Ask":
                         PRICE = row[4].replace(",", "").replace("USD", "")
 
                     MILEAGE = ""
@@ -156,14 +196,18 @@ def insert_info_data(conn, car_info, chk_cols, rate):
                         CC = row[15].replace(",", "").replace("cc", "")
 
                     PRICE_JPY = "0"
-                    if rate:
-                        # 만원 당 엔화 계산 시에도 소수점 적용
-                        usd_amount = PRICE
-                        usd_amount = int(usd_amount)
-                        usd_amount = round(float(((usd_amount * rate) / 100000) + 20), 2)
-                        PRICE_JPY = usd_amount
-                    else:
-                        print("환율 정보를 가져오지 못했습니다.")
+                    try:
+                        if rate or PRICE != "Ask":
+                            # 만원 당 엔화 계산 시에도 소수점 적용
+                            usd_amount = PRICE
+                            usd_amount = int(usd_amount)
+                            usd_amount = int(round(float(((usd_amount * rate) / 10000) + 20), 2) * 10000)
+                            PRICE_JPY = usd_amount
+                        else:
+                            print("환율 정보를 가져오지 못했습니다.")
+                            PRICE_JPY = "Ask"
+                    except:
+                        print("Ask.")
                         PRICE_JPY = "Ask"
 
                     make = row[2]
@@ -275,18 +319,20 @@ def excel_insert_data(car_info, car_opt, car_img, chk_col, rate):
             except:
                 pass
             PRICE = ""
-            if row[4] != "":
+            if row[4] != "" or row[4] != "Ask":
                 PRICE = row[4].replace(",", "").replace("USD", "")
 
             PRICE_JPY = "0"
-            if rate:
-                # 만원 당 엔화 계산 시에도 소수점 적용
-                usd_amount = PRICE
-                usd_amount = int(usd_amount)
-                usd_amount = round(float(((usd_amount * rate) / 100000) + 20), 2)
-                PRICE_JPY = usd_amount
-            else:
-                print("환율 정보를 가져오지 못했습니다.")
+            try:
+                if rate or PRICE != "Ask":
+                    # 만원 당 엔화 계산 시에도 소수점 적용
+                    usd_amount = PRICE
+                    usd_amount = int(usd_amount)
+                    usd_amount = int(round(float(((usd_amount * rate) / 10000) + 20), 2) * 10000)
+                    PRICE_JPY = usd_amount
+                else:
+                    PRICE_JPY = "Ask"
+            except:
                 PRICE_JPY = "Ask"
 
             MILEAGE = ""
@@ -616,7 +662,7 @@ def scrape_sbt_selenium(keyword, items_per_page=20):
                                     items = driver.find_elements(By.CSS_SELECTOR,
                                                                  ".search-result__list-inner > .search-result__list > .search-result__item")
                                     if idx >= len(items):
-                                        log_msg(f"   ⚠️  인덱스 초과 (idx={idx}, len={len(items)})")
+                                        log_msg(f" 인덱스 초과 (idx={idx}, len={len(items)})")
                                         break
 
                                     item = items[idx]
@@ -630,7 +676,7 @@ def scrape_sbt_selenium(keyword, items_per_page=20):
 
                                 except StaleElementReferenceException:
                                     if retry < max_stale_retries - 1:
-                                        log_msg(f"   ⚠️  Stale Element 재시도 ({retry + 1}/{max_stale_retries})")
+                                        log_msg(f" Stale Element 재시도 ({retry + 1}/{max_stale_retries})")
                                         time.sleep(1.5)
                                     else:
                                         raise
@@ -735,6 +781,7 @@ def scrape_sbt_selenium(keyword, items_per_page=20):
                                 for img in img_items[:20]:
                                     try:
                                         src = img.get_attribute("src")
+                                        src = convert_to_short_url(src)
                                         arr_car_img.append(src)
                                         print(src)
                                     except:
@@ -940,4 +987,6 @@ if __name__ == "__main__":
         log_msg(f"알 수 없는 에러: {e}")
     finally:
         if conn: conn.close()
+        print("전체 수집 완료")
+        input("아무 키나 눌러 종료...")
 

@@ -79,7 +79,7 @@ def scrape_autobell_selenium():
         print(all_count)
 
         # 일반 검색 매물 리스트
-        items = driver.find_elements(By.CSS_SELECTOR, "#sr_normal > tr")
+        ## items = driver.find_elements(By.CSS_SELECTOR, "#sr_normal > tr")
 
 
 if __name__ == "__main__":
