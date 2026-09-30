@@ -1,60 +1,4 @@
-# # from googletrans import Translator
-# #
-# # # 번역기 객체 생성
-# # translator = Translator()
-# #
-# # # 번역할 한글 문장
-# # korean_text = "기아 더 뉴 쏘렌토 디젤 2.0 2WD 노블레스."
-# #
-# # # 번역 실행
-# # # src='ko'는 원본 언어가 한국어임을 명시 (생략 가능, 자동 감지됨)
-# # # dest='en'은 목적 언어가 영어임을 명시
-# # translation = translator.translate(korean_text, src='ko', dest='en')
-# #
-# # # 결과 출력
-# # print(f"원본: {korean_text}")
-# # print(f"번역: {translation.text}")
-# # print(f"소스 언어: {translation.src}")
-# # print(f"목적 언어: {translation.dest}")
-# #
-# # text = "9999 (계약중)"
-# # print('계약중' in text)  # True
-# # text2 = ['9999', 'text', '계약중', 'end']
-# # for row in text2:
-# #     if '계약중' in row or '계약 중' in row or '9999' in row:
-# #         print("넘어감")
-# #         continue
-# #     print("들어감")
-# #
-#
-# import requests
-#
-# #
-# # # 현재 환율 계산
-# # def get_exchange_rate():
-# #     # 무료 API 예시 (조금 지연될 수 있음)
-# #     url = "https://open.er-api.com/v6/latest/USD"
-# #     response = requests.get(url).json()
-# #
-# #     if response["result"] == "success":
-# #         rate_to_krw = response["rates"]["JPY"]
-# #         return rate_to_krw
-# #     return None
-# # Price = ""
-# # rate = get_exchange_rate()
-# #
-# # if rate:
-# #     # 소수점 둘째자리까지 출력
-# #     print(f"현재 엔화 환율: {rate:.2f}")
-# #
-# #     # 만원 당 엔화 계산 시에도 소수점 적용
-# #     usd_amount = "22000"
-# #     usd_amount = int(usd_amount)
-# #     usd_amount = round(float(((usd_amount * rate) / 100000) + 20), 2)
-# #     Price = usd_amount
-# #     print(Price)
-# # else:
-# #     print("환율 정보를 가져오지 못했습니다.")
+
 
 import argostranslate.package
 import argostranslate.translate
@@ -82,6 +26,70 @@ def dbconncet():
     )
     return conn
 
+### 영문 기초 코드 값 받아오기
+def load_custom_dict_from_db(conn):
+    """DB의 TB_BASE_CODE에서 카테고리별 번역 데이터를 가져와 CUSTOM_DICT를 업데이트합니다."""
+    global CUSTOM_DICT
+    conn = check_db_connection(conn)
+    cur = None
+    try:
+        cur = conn.cursor(pymysql.cursors.DictCursor)
+        # 알려주신 쿼리 적용
+        sql = "SELECT SUB_CODE, CODE_NAME, REF_STR1 as ENG_CODE FROM tb_base_code WHERE MAIN_CODE IN ('CAR_OPT', 'COLOR', 'CITY', 'FUEL_TYPE', 'MAKE', 'MODEL', 'TRANSMISSION', 'VEHICLE_TYPE') AND SUB_CODE <> 'MAIN' AND IFNULL(SUB_CODE, '') <> '' AND IFNULL(REF_STR1, '') <> ''"
+        cur.execute(sql)
+        rows = cur.fetchall()
+
+        added_count = 0
+        for row in rows:
+            # 한글 명칭(CODE_NAME)을 키로, 영문 명칭(ENG_CODE)을 값으로 설정
+            ko_term = row['SUB_CODE'].strip() if row['SUB_CODE'] else ""
+            en_term = row['ENG_CODE'].strip() if row['ENG_CODE'] else ""
+
+            if ko_term and en_term:
+                CUSTOM_DICT[ko_term] = en_term
+                added_count += 1
+
+        log_msg(f"DB 사전 동기화 완료: {added_count}개의 항목이 로드되었습니다.")
+
+    except Exception as e:
+        log_msg(f"DB 사전 로드 중 오류 발생: {e}")
+    finally:
+        if cur:
+            cur.close()
+
+# 번역기 초기화 함수 (프로그램 시작 시 1회 실행)
+def setup_argos_translate():
+    ##Argos 번역 라이브러리
+    global IS_TRANSLATE_READY
+    try:
+        log_msg("번역 엔진(Argos) 상태 확인 중...")
+
+        # 패키지 인덱스 업데이트
+        argostranslate.package.update_package_index()
+        available_packages = argostranslate.package.get_available_packages()
+
+        # 한국어(ko) -> 영어(en) 패키지 찾기
+        package_to_install = next(
+            filter(lambda x: x.from_code == "ko" and x.to_code == "en", available_packages), None
+        )
+
+        if package_to_install:
+            # 이미 설치되어 있는지 확인
+            if package_to_install in argostranslate.package.get_installed_packages():
+                log_msg("번역 데이터가 이미 설치되어 있습니다.")
+            else:
+                log_msg("번역 데이터 다운로드 시작 (약 150MB)... 잠시만 기다려주세요.")
+                argostranslate.package.install_from_path(package_to_install.download())
+                log_msg("번역 데이터 설치 완료!")
+            IS_TRANSLATE_READY = True
+        else:
+            log_msg("한국어 번역 패키지를 찾을 수 없습니다.")
+            IS_TRANSLATE_READY = False
+
+    except Exception as e:
+        log_msg(f"번역 설정 중 오류 발생: {e}")
+        IS_TRANSLATE_READY = False
+
 BATCH_SIZE = 5
 CURRENT_EXCHANGE_RATE = None
 LAST_EXCHANGE_UPDATE = 0
@@ -90,134 +98,8 @@ IS_TRANSLATE_READY = False
 CYCLE_COUNT = 0                 # 이번 사이클(SEQ)에 INSERT/UPDATE된 차량 누적 수
 MAX_COUNT = 30000               # 사이클당 최대 차량 수
 CSV_SAVED_DATES = set()
+setup_argos_translate()
 
-# # MODEL_ENG 가져오기
-# def select_info_Price(conn):
-#     cur = conn.cursor(pymysql.cursors.DictCursor)
-#     sql = "SELECT REF_NUM1 FROM TB_BASE_CODE WHERE MAIN_CODE = 'PRICE' AND SUB_CODE <> 'MAIN' ORDER BY REF_NUM1"
-#     cur.execute(sql)
-#     rows = cur.fetchall()
-#     result_list = []
-#     for row in rows:
-#         result_list.append(int(row['REF_NUM1']))
-#     return result_list
-#
-#
-# def test():
-#     d_price = "340만원"
-#     Price = int(d_price.replace("만원", "").replace(",", ""))
-#     arr = select_info_Price(conn)
-#     print(arr)
-#     print(Price)
-#     for i in arr:
-#         if i < Price:
-#             pass
-#         elif i >= Price:
-#             Price = i
-#             break
-#     print(Price)
-
-# 크롤링 재시작 시간 받아오기
-# def select_restart_time(conn):
-#     # 예외 처리를 통해 DB 에러 발생 시 크롤러 중단 방지
-#     try:
-#         # with문을 사용하여 커서가 자동으로 닫히도록 처리
-#         with conn.cursor(pymysql.cursors.DictCursor) as cur:
-#             sql = "SELECT CAST(REF_STR1 AS CHAR) as 시, CAST(REF_STR2 AS CHAR) as 분, CAST(REF_STR3 AS CHAR) as 초 FROM TB_BASE_CODE WHERE MAIN_CODE = 'TIME' AND SUB_CODE = 'ENCAR'"
-#             cur.execute(sql)
-#             rows = cur.fetchall()
-#             result = []
-#             for row in rows:
-#                 h = str(row['시']).zfill(2)
-#                 m = str(row['분']).zfill(2)
-#                 s = str(row['초']).zfill(2)
-#                 time_str = f"{h}:{m}:{s}"
-#                 result.append(time_str)
-#                 print(f"재시작 시각: {time_str}")
-#
-#             return result
-#     except Exception as e:
-#         print(f"시간 조회 중 오류 발생: {e}")
-#         return None  # 오류 발생 시 None이나 빈 리스트([])를 반환하도록 처리
-#
-#
-#
-# if __name__ == "__main__":
-#     conn = None
-#     try:
-#         conn = dbconncet()
-#         if conn:
-#             log_msg("DB 연결 성공")
-#             #test()
-#             print(select_restart_time(conn))
-#             print()
-#
-#         else:
-#             log_msg("DB 연결 실패로 프로그램 종료")
-#     except KeyboardInterrupt:
-#         log_msg("사용자에 의해 중단됨")
-#     except Exception as e:
-#         log_msg(f"알 수 없는 치명적 에러: {e}")
-#     finally:
-#         if conn: conn.close()
-
-# import requests
-# def get_exchange_rate():
-#     # 무료 API 예시 (조금 지연될 수 있음)
-#     url = "https://open.er-api.com/v6/latest/USD"
-#     response = requests.get(url).json()
-#
-#     if response["result"] == "success":
-#         rate_to_krw = response["rates"]["JPY"]
-#         return rate_to_krw
-#     return None
-#
-# rate = get_exchange_rate()
-#
-# print(int((52900 * 155.09 / 10000) + 20) * 10000)
-#
-# print(rate)
-# usd_amount = int(round(float(((52900 * rate) / 10000) + 20), 2) * 10000)
-# print(usd_amount)
-
-
-# CHAR_CODE_MAP = {
-#     '0': '30', '1': '31', '2': '32', '3': '33', '4': '34',
-#     '5': '35', '6': '36', '7': '37', '8': '38', '9': '39',
-#     'A': '41', 'B': '42', 'C': '43', 'D': '44', 'E': '45',
-#     'F': '46', 'G': '47', 'H': '48', 'I': '49', 'J': '4A',
-#     'K': '4B', 'L': '4C', 'M': '4D', 'N': '4E', 'O': '4F',
-#     'P': '50', 'Q': '51', 'R': '52', 'S': '53', 'T': '54',
-#     'U': '55', 'V': '56', 'W': '57', 'X': '58', 'Y': '59',
-#     'Z': '60'
-# }
-#
-# def convert_id_no(id_no):
-#     result = []
-#     for char in str(id_no).upper():
-#         code = CHAR_CODE_MAP.get(char, '')
-#         result.append(code)
-#     return ''.join(result)
-#
-# id_no = "DBC37"
-#
-# id_no = convert_id_no(id_no)
-# id_no = "T" + id_no
-# print(id_no)
-
-# def normalize_year(year_str):
-#     if "/" in year_str:
-#         y, m = year_str.split("/")
-#         return y + m.zfill(2)  # 7 → 07
-#     return year_str
-#
-#
-# texts = "2021/7 FORD Ranger 2.0 RAPTOR BI-TURBO 4WD DOUBLE CAB"
-# year, model, name = texts.split(" ", 2)
-# print(year, "|", model, "|", name)
-#
-# print(normalize_year(year))
-#
 def check_db_connection(conn):
     try:
         conn.ping(reconnect=True)
@@ -302,19 +184,19 @@ def save_csv_for_date(conn, current_seq, date_str, reason="정상"):
     log_msg("=" * 60)
     log_msg(f"[{reason}] CSV 저장 시작 (SEQ={current_seq}, 파일일자={date_str})")
 
-    folder_path = r"D:\car_data"
+    folder_path = r"D:\car_data_ko_all"
     os.makedirs(folder_path, exist_ok=True)
-    file_path = os.path.join(folder_path, f"{date_str}_KOREA1.csv")
+    file_path = os.path.join(folder_path, f"{date_str}_KOREA_ALL.csv")
 
     opt_args = ", ".join([f"NULLIF(o.OPT{str(i).zfill(2)}, '')" for i in range(1, 61)])
     img_args = ", ".join([f"NULLIF(g.IMG{str(i).zfill(2)}, '')" for i in range(1, 21)])
-
     sql = f"""
         SELECT 
             i.ID_NO AS `Stock Id`,
             COALESCE(i.CHASSIS_NO, '') AS `Chassis No`,
             COALESCE(i.MAKE, '') AS Maker,
             COALESCE(NULLIF(i.MODEL_ENG, ''), i.MODEL, '') AS Model,
+            COALESCE(NULLIF(i.GRADE_ENG, ''), i.MODEL, '') AS Grade,
             COALESCE(SUBSTRING(i.MODEL_YEAR, 1, 4), '') AS Year,
             COALESCE(i.MODEL_YEAR, '') AS Registration,
             COALESCE(i.VEHICLE_TYPE, '') AS `Products Type`,
@@ -327,7 +209,50 @@ def save_csv_for_date(conn, current_seq, date_str, reason="정상"):
             COALESCE(i.SEATS, '') AS Seats,
             COALESCE(i.DOORS, '') AS `Number of doors`,
             COALESCE(i.DRIVE_TYPE, '') AS `Drive Type`,
-            CASE 
+            COALESCE(i.PRICE_JPY, '') AS Price,
+            COALESCE(CONCAT_WS('|', {opt_args}), '') AS Accessories,
+            COALESCE(CONCAT_WS('|', {img_args}), '') AS Image,
+            COALESCE(i.`LENGTH`, '') AS Length,
+            COALESCE(i.`WIDTH`, '')  AS Width,
+            COALESCE(i.`HEIGHT`, '') AS Height
+        FROM CAR_INFO i
+        LEFT JOIN CAR_OPT o ON i.ID_NO = o.ID_NO
+        LEFT JOIN CAR_IMG g ON i.ID_NO = g.ID_NO
+        WHERE i.SITE = 'Encar'
+          AND i.CUR_USE_YN = 'Y'
+          AND IFNULL(i.MODEL_YEAR, '') <> ''
+          AND i.MODEL IN (
+                SELECT SUB_CODE FROM TB_BASE_CODE
+                 WHERE MAIN_CODE IN ('MAKE_INFO', 'MAKE_INFO_F')
+                   AND IFNULL(SUB_CODE, '') <> ''
+                   AND IFNULL(REF_STR1, '') <> ''
+          )
+        UNION ALL
+        SELECT
+            i.ID_NO AS `Stock Id`,
+            COALESCE(i.CHASSIS_NO, '') AS `Chassis No`,
+            COALESCE(i.MAKE, '') AS Maker,
+            COALESCE(NULLIF(i.MODEL_ENG, ''), i.MODEL, '') AS Model,
+            NULLIF(TRIM(REGEXP_REPLACE(
+            REGEXP_REPLACE(
+                COALESCE(NULLIF(i.GRADE_ENG, ''), i.MODEL, ''),
+                '[(][^)]*[)]', ''
+                ),
+                '[ㄱ-ㅎㅏ-ㅣ가-힣]+', ''
+            )), '') AS Grade,
+            COALESCE(SUBSTRING(i.MODEL_YEAR, 1, 4), '') AS Year,
+            COALESCE(i.MODEL_YEAR, '') AS Registration,
+            COALESCE(i.VEHICLE_TYPE, '') AS `Products Type`,
+            COALESCE(i.MILEAGE, '') AS Mileage,
+            COALESCE(i.ENGINE_POWER, '') AS `Engine Capacity (cc)`,
+            COALESCE(i.FUEL_TYPE, '') AS Fuel,
+            COALESCE(i.TRANSMISSION, '') AS Transmission,
+            COALESCE(i.COLOR, '') AS Color,
+            COALESCE(i.STEERING, '') AS Steering,
+            COALESCE(i.SEATS, '') AS Seats,
+            COALESCE(i.DOORS, '') AS `Number of doors`,
+            COALESCE(i.DRIVE_TYPE, '') AS `Drive Type`,
+            CASE
 		        WHEN COALESCE(i.PRICE_JPY, 0) <= 10000 THEN COALESCE(i.PRICE_JPY, 0) + 500
 		        WHEN COALESCE(i.PRICE_JPY, 0) <= 20000 THEN COALESCE(i.PRICE_JPY, 0) + 300
 		        WHEN COALESCE(i.PRICE_JPY, 0) <= 30000 THEN COALESCE(i.PRICE_JPY, 0) + 200
@@ -341,17 +266,21 @@ def save_csv_for_date(conn, current_seq, date_str, reason="정상"):
         FROM CAR_INFO i
         LEFT JOIN CAR_OPT o ON i.ID_NO = o.ID_NO
         LEFT JOIN CAR_IMG g ON i.ID_NO = g.ID_NO
-        WHERE i.SITE = 'Encar'
-          AND i.CROWRING_SEQ = %s
+        WHERE i.SITE = 'KB'
           AND i.CUR_USE_YN = 'Y'
-          AND PRICE > 0
           AND IFNULL(i.MODEL_YEAR, '') <> ''
+          AND i.MODEL IN (
+            SELECT SUB_CODE FROM TB_BASE_CODE
+             WHERE MAIN_CODE IN ('MAKE_INFO', 'MAKE_INFO_F')
+               AND IFNULL(SUB_CODE, '') <> ''
+               AND IFNULL(REF_STR1, '') <> ''
+          )
     """
 
     conn = check_db_connection(conn)
     try:
         start_time = time.time()
-        df = pd.read_sql_query(sql, conn, params=[current_seq])
+        df = pd.read_sql_query(sql, conn)
         load_sec = time.time() - start_time
         log_msg(f"DB 조회 완료: {len(df)}건 ({load_sec:.1f}초)")
 
@@ -398,5 +327,5 @@ def save_csv_for_date(conn, current_seq, date_str, reason="정상"):
     log_msg("=" * 60)
 
 conn = dbconncet()
-
-save_csv_for_date(conn, 2,'20260601')
+load_custom_dict_from_db(conn)
+save_csv_for_date(conn, 27,'20260714')

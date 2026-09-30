@@ -65,24 +65,24 @@ def convert_to_short_url(original_url):
 ######################## SBT THAILAND 크롤링
 # DB CONNECT 함수
 def dbconncet():
-    # conn = pymysql.connect(
-    #     host='****',
-    #     user='root',
-    #     password='****',
-    #     port=3348,
-    #     db='hub_one',
-    #     charset='utf8',
-    #     autocommit=True  # 자동 커밋 설정
-    # )
     conn = pymysql.connect(
-        host='****',
+        host='192.168.10.120',
         user='root',
-        password='****',
+        password='!@#$swit5678',
         port=3348,
         db='hub_one',
         charset='utf8',
         autocommit=True  # 자동 커밋 설정
     )
+    # conn = pymysql.connect(
+    #     host='112.185.250.123',
+    #     user='root',
+    #     password='!@#$swit5678',
+    #     port=3348,
+    #     db='hub_one',
+    #     charset='utf8',
+    #     autocommit=True  # 자동 커밋 설정
+    # )
     return conn
 
 def cleanup_temp_folders():

@@ -8,7 +8,7 @@ crawler_launcher.py
 폴더 구조:
 바탕화면/crowling/korea1/korea1/korea1.exe
 바탕화면/crowling/korea2/korea2/korea2.exe
-바탕화면/crowling/thailand/thailand.exe
+바탕화면/crowling/thailand/thailand/thailand.exe
 """
 import subprocess
 import time
@@ -111,7 +111,9 @@ def check_folder_structure(base_path):
     required_files = [
         (os.path.join(base_path, "korea1", "korea1", "korea1.exe"), "Korea1 (Encar)"),
         (os.path.join(base_path, "korea2", "korea2", "korea2.exe"), "Korea2 (KB)"),
-        (os.path.join(base_path, "thailand", "thailand.exe"), "Thailand (SBT)")
+        (os.path.join(base_path, "thailand", "thailand.exe"), "Thailand (SBT)"),
+        (os.path.join(base_path, "auction", "auction.exe"), "auction"),
+        (os.path.join(base_path, "korea1_for", "korea1_for", "korea1_for.exe"), "Korea1_for (Encar 수입)")
     ]
 
     all_ok = True
@@ -198,8 +200,20 @@ def main():
         {
             "name": "Thailand (SBT 크롤러)",
             "path": os.path.join(base_path, "thailand", "thailand.exe"),  # ← 수정
+            "delay_min": 20,
+            "delay_max": 30
+        },
+        {
+            "name": "auction (auction 크롤러)",
+            "path": os.path.join(base_path, "auction", "auction.exe"),  # ← 수정
+            "delay_min": 20,
+            "delay_max": 30
+        },
+        {
+            "name": "Korea1_for (Encar 수입 크롤러)",
+            "path": os.path.join(base_path, "korea1_for", "korea1_for", "korea1_for.exe"),
             "delay_min": 0,
-            "delay_max": 0  # 마지막이므로 대기 불필요
+            "delay_max": 0  # 마지막
         }
     ]
 
@@ -219,10 +233,9 @@ def main():
 
     success_count = 0
     fail_count = 0
-
+    total = len(programs)
     for idx, program in enumerate(programs):
         program_num = idx + 1
-        total = len(programs)
 
         # 구분선
         print("-" * 70)
@@ -276,7 +289,7 @@ def main():
     log_msg(" 도움말:")
     log_msg(" 각 크롤러는 독립적으로 실행됩니다")
     log_msg(" 작업 관리자에서 프로세스를 확인할 수 있습니다")
-    log_msg(" 로그 파일: 바탕화면/crowling/launcher_log.txt")
+    #log_msg(" 로그 파일: 바탕화면/crowling/launcher_log.txt")
     print()
 
     # 종료 대기

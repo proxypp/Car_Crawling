@@ -212,18 +212,18 @@ def do_translate(text):
 def dbconncet():
     try:
         # conn = pymysql.connect(
-        #     host='****',
+        #     host='192.168.10.120',
         #     user='root',
-        #     password= '****',
+        #     password= '!@#$swit5678',
         #     port=3348,
         #     db='hub_one',
         #     charset='utf8',
         #     autocommit=True  # 자동 커밋 설정
         # )
         conn = pymysql.connect(
-            host='****',
+            host='112.185.250.123',
             user='root',
-            password='****',
+            password='!@#$swit5678',
             port=3348,
             db='hub_one',
             charset='utf8',
@@ -538,7 +538,7 @@ def excel_insert_data(conns, car_info, car_opt, car_img, chk_col, rate):
                     # image = "" if not car_img[ind][1:] else "|".join(car_img[ind][1:])
                 except:
                     pass
-                
+
                 #데이터 전처리
                 CAR_YEAR = row[9].split("년")[0]
                 CAR_YEAR = "20" + str(CAR_YEAR)
@@ -658,9 +658,9 @@ def excel_insert_data(conns, car_info, car_opt, car_img, chk_col, rate):
 
                     ### data row에 추가
                     data.append(arr)
-                    
+
                     print("Excel 영문 변환 후 저장")
-                    
+
                 except Exception as e:
                     print(e)
                     pass

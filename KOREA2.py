@@ -227,18 +227,18 @@ def do_translate(text):
 def dbconncet():
     try:
         # conn = pymysql.connect(
-        #     host='****',
+        #     host='192.168.10.120',
         #     user='root',
-        #     password='****',
+        #     password='!@#$swit5678',
         #     port=3348,
         #     db='hub_one',
         #     charset='utf8',
         #     autocommit=True
         # )
         conn = pymysql.connect(
-            host='****',
+            host='112.185.250.123',
             user='root',
-            password='****',
+            password='!@#$swit5678',
             port=3348,
             db='hub_one',
             charset='utf8',
