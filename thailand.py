@@ -66,23 +66,14 @@ def convert_to_short_url(original_url):
 # DB CONNECT 함수
 def dbconncet():
     conn = pymysql.connect(
-        host='192.168.10.120',
-        user='root',
-        password='!@#$swit5678',
-        port=3348,
-        db='hub_one',
+        host='****',
+        user='****',
+        password='****',
+        port=0000,
+        db='****',
         charset='utf8',
         autocommit=True  # 자동 커밋 설정
     )
-    # conn = pymysql.connect(
-    #     host='112.185.250.123',
-    #     user='root',
-    #     password='!@#$swit5678',
-    #     port=3348,
-    #     db='hub_one',
-    #     charset='utf8',
-    #     autocommit=True  # 자동 커밋 설정
-    # )
     return conn
 
 def cleanup_temp_folders():

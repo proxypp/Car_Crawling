@@ -226,21 +226,12 @@ def do_translate(text):
 # DB CONNECT 함수
 def dbconncet():
     try:
-        # conn = pymysql.connect(
-        #     host='192.168.10.120',
-        #     user='root',
-        #     password='!@#$swit5678',
-        #     port=3348,
-        #     db='hub_one',
-        #     charset='utf8',
-        #     autocommit=True
-        # )
         conn = pymysql.connect(
-            host='112.185.250.123',
-            user='root',
-            password='!@#$swit5678',
-            port=3348,
-            db='hub_one',
+            host='****',
+            user='****',
+            password='****',
+            port=0000,
+            db='****',
             charset='utf8',
             autocommit=True  # 자동 커밋 설정
         )
